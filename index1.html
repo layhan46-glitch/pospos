@@ -1,0 +1,194 @@
+<!doctype html>
+
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>pos app — Mobile Demo</title>
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--muted:#7b7f86;--accent:#2b8cff}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{background:var(--bg);display:flex;align-items:flex-start;justify-content:center;padding:18px}
+    .app{width:100%;max-width:420px;border-radius:30px;background:linear-gradient(180deg,#fff 0,#fff 100%);box-shadow:0 20px 40px rgba(20,30,50,0.08);overflow:hidden;border:1px solid rgba(0,0,0,0.03)}
+    header{padding:14px 16px;background:#000;border-bottom-left-radius:30px;border-bottom-right-radius:30px;color:#fff;text-align:center}
+    header .date{background:rgba(255,255,255,0.06);padding:6px 10px;border-radius:8px;display:inline-block;font-weight:600}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;padding:18px}
+    .card{background:var(--card);padding:20px;border-radius:14px;box-shadow:0 6px 12px rgba(20,30,50,0.04);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:110px;cursor:pointer}
+    .card .icon{font-size:32px;margin-bottom:10px}
+    .card .title{color:var(--muted);font-size:14px}
+    .list-page{padding:12px}
+    .topbar{display:flex;align-items:center;gap:10px;padding:12px}
+    .btn{background:var(--accent);color:#fff;padding:8px 12px;border-radius:10px;border:0;font-weight:600}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(43,140,255,0.14)}
+    .back{background:transparent;border:0;font-size:18px}
+    .hidden{display:none}
+    .row{display:flex;align-items:center;justify-content:space-between;padding:10px;border-bottom:1px solid #f0f2f5}
+    .muted{color:var(--muted)}
+    .form-group{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+    input,select,textarea{padding:10px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px}
+    .small{font-size:12px;color:#666}
+    footer{padding:12px;text-align:center;color:#999;font-size:12px}
+    /* responsive touch area */
+    @media (max-width:420px){.app{border-radius:30px}}
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div style="font-size:18px;font-weight:700">pos app</div>
+      <div style="height:8px"></div>
+      <div class="date" id="currentDate">Date: --</div>
+    </header><!-- Home grid -->
+<main id="home">
+  <div class="grid" id="homeGrid">
+    <div class="card" data-action="pickDate"><div class="icon">📅</div><div class="title">Pick Date</div></div>
+    <div class="card" data-action="createMatch"><div class="icon">⚽️</div><div class="title">Create Match</div></div>
+
+    <div class="card" data-action="bet"><div class="icon">🟩</div><div class="title">Bet</div></div>
+    <div class="card" data-action="goalScore"><div class="icon">🎯</div><div class="title">Goal Score</div></div>
+
+    <div class="card" data-action="matchList"><div class="icon">📜</div><div class="title">Match List</div></div>
+    <div class="card" data-action="team"><div class="icon">📋</div><div class="title">Team</div></div>
+
+    <div class="card" data-action="customer"><div class="icon">👤➕</div><div class="title">Customer</div></div>
+    <div class="card" data-action="dailyReport"><div class="icon">🗒️</div><div class="title">Daily Report</div></div>
+
+    <div class="card" data-action="allReport"><div class="icon">📊</div><div class="title">All Report</div></div>
+    <div class="card" data-action="deleteAll"><div class="icon">🗑️</div><div class="title">Delete</div></div>
+
+  </div>
+</main>
+
+<!-- Pages container -->
+<section id="pages"></section>
+
+<footer>Built with HTML/CSS/JS • Stores data locally (works on GitHub Pages)</footer>
+</div><script>
+// Simple local DB using localStorage for demo. Tables: matches, teams, customers, bets, reports
+const DB = {
+  _read(k){return JSON.parse(localStorage.getItem('pos_'+k) || '[]')},
+  _write(k,v){localStorage.setItem('pos_'+k, JSON.stringify(v))},
+  all(table){return this._read(table)},
+  insert(table,obj){const a=this._read(table);obj.id = Date.now().toString(36)+Math.random().toString(36).slice(2,6);a.unshift(obj);this._write(table,a);return obj},
+  update(table,id,patch){const a=this._read(table);const i=a.findIndex(x=>x.id===id);if(i===-1) return null;a[i]=Object.assign({},a[i],patch);this._write(table,a);return a[i]},
+  remove(table,id){let a=this._read(table);a=a.filter(x=>x.id!==id);this._write(table,a)},
+  clearAll(){['matches','teams','customers','bets','reports'].forEach(t=>localStorage.removeItem('pos_'+t))}
+}
+
+// Utilities
+function $(s,ctx=document){return ctx.querySelector(s)}
+function $all(s,ctx=document){return Array.from(ctx.querySelectorAll(s))}
+
+// Init date
+function setCurrentDate(){const d=new Date();const mm=String(d.getMonth()+1).padStart(2,'0');const dd=String(d.getDate()).padStart(2,'0');document.getElementById('currentDate').textContent = Date: ${mm}-${dd}-${d.getFullYear()}}
+setCurrentDate()
+
+// Router-ish
+const pages = document.getElementById('pages')
+function openPage(html){document.getElementById('home').classList.add('hidden');pages.innerHTML = html;}
+function goHome(){document.getElementById('home').classList.remove('hidden');pages.innerHTML=''}
+
+// Handlers for tiles
+document.getElementById('homeGrid').addEventListener('click', (e)=>{
+  const c = e.target.closest('.card'); if(!c) return; const act = c.getAttribute('data-action'); handleAction(act)
+})
+
+function handleAction(act){
+  switch(act){
+    case 'pickDate': showPickDate();break;
+    case 'createMatch': showCreateMatch();break;
+    case 'bet': showBet();break;
+    case 'goalScore': showGoalScore();break;
+    case 'matchList': showMatchList();break;
+    case 'team': showTeam();break;
+    case 'customer': showCustomer();break;
+    case 'dailyReport': showDailyReport();break;
+    case 'allReport': showAllReport();break;
+    case 'deleteAll': if(confirm('Delete all data? This cannot be undone.')){DB.clearAll();alert('All cleared');}break;
+  }
+}
+
+// Reusable topbar
+function topbar(title, extraHtml=''){
+  return <div class="topbar"><button class="back" onclick="goHome()">◀</button><div style="flex:1;font-weight:700">${title}</div>${extraHtml}</div>
+}
+
+// Pages implementations
+function showPickDate(){
+  openPage(${topbar('Pick Date')}<div style="padding:12px"><div class="form-group"><label class="small">Choose date</label><input type="date" id="pick_date"></div><div style="display:flex;gap:8px"><button class="btn" id="saveDate">Save</button><button class="btn ghost" onclick="goHome()">Cancel</button></div></div>)
+  $('#saveDate').addEventListener('click',()=>{const v=$('#pick_date').value; if(!v){alert('Choose a date');return;} localStorage.setItem('pos_selected_date',v); alert('Date saved: '+v); goHome();})
+}
+
+function showCreateMatch(){
+  const teams=DB.all('teams')
+  openPage(${topbar('Create Match')}<div style="padding:12px"><div class="form-group"><label class="small">Home Team</label><select id="homeTeam">${teams.map(t=><option value="${t.id}">${t.name}</option>).join('')}</select></div><div class="form-group"><label class="small">Away Team</label><select id="awayTeam">${teams.map(t=><option value="${t.id}">${t.name}</option>).join('')}</select></div><div class="form-group"><label class="small">Notes</label><input id="m_notes"></div><div style="display:flex;gap:8px"><button class="btn" id="saveMatch">Create</button><button class="btn ghost" onclick="goHome()">Cancel</button></div></div>)
+  $('#saveMatch').addEventListener('click',()=>{const h=$('#homeTeam').value;const a=$('#awayTeam').value;if(!h||!a){alert('Select teams (add teams first)');return;} const home=DB.all('teams').find(t=>t.id===h);const
+away=DB.all('teams').find(t=>t.id===a);DB.insert('matches',{homeId:h,awayId:a,homeName:home.name,awayName:away.name,notes:$('#m_notes').value||'',createdAt:new Date().toISOString()});alert('Match created');goHome();})
+}
+
+function showBet(){
+  const matches=DB.all('matches')
+  const customers=DB.all('customers')
+  openPage(${topbar('Place Bet')}<div style="padding:12px">${matches.length?<div class="form-group"><label class="small">Match</label><select id="betMatch">${matches.map(m=><option value="${m.id}">${m.homeName} vs ${m.awayName}</option>).join('')}</select></div>:<div class="small">No matches. Create matches first.</div>}
+    <div class="form-group"><label class="small">Customer</label><select id="betCust"><option value="">--Guest--</option>${customers.map(c=><option value="${c.id}">${c.name}</option>).join('')}</select></div>
+    <div class="form-group"><label class="small">Amount</label><input id="betAmount" type="number" value="100"></div>
+    <div style="display:flex;gap:8px"><button class="btn" id="saveBet">Save Bet</button><button class="btn ghost" onclick="goHome()">Cancel</button></div></div>)
+  $('#saveBet').addEventListener('click',()=>{const m=$('#betMatch')?$('#betMatch').value:null; if(!m){alert('Select match');return;} const amount=Number($('#betAmount').value)0; const cust=$('#betCust').valuenull; DB.insert('bets',{matchId:m,customerId:cust,amount,createdAt:new Date().toISOString()}); alert('Bet saved'); goHome();})
+}
+
+function showGoalScore(){
+  const matches=DB.all('matches')
+  openPage(${topbar('Goal Score')}<div style="padding:12px">${matches.length?<div class="form-group"><label class="small">Match</label><select id="goalMatch">${matches.map(m=><option value="${m.id}">${m.homeName} vs ${m.awayName}</option>).join('')}</select></div>:<div class="small">No matches available</div>}
+    <div class="form-group"><label class="small">Home Goals</label><input id="homeGoals" type="number" value="0"></div>
+    <div class="form-group"><label class="small">Away Goals</label><input id="awayGoals" type="number" value="0"></div>
+    <div style="display:flex;gap:8px"><button class="btn" id="saveScore">Save Score</button><button class="btn ghost" onclick="goHome()">Cancel</button></div></div>)
+  $('#saveScore')?.addEventListener('click',()=>{const mid=$('#goalMatch').value;const hg=Number($('#homeGoals').value);const ag=Number($('#awayGoals').value);DB.insert('reports',{type:'score',matchId:mid,homeGoals:hg,awayGoals:ag,at:new Date().toISOString()});alert('Score saved');goHome();})
+}
+
+function showMatchList(){
+  const matches=DB.all('matches')
+  openPage(${topbar('Match List','<button class="btn ghost" id="newTeamBtn">Add Team</button>')}<div class="list-page">${matches.length?matches.map(m=><div class="row"><div><div style="font-weight:700">${m.homeName} vs ${m.awayName}</div><div class="small muted">${m.notes||''}</div></div><div style="text-align:right"><div class="small muted">${new Date(m.createdAt).toLocaleString()}</div><div style="height:6px"></div><button class="btn ghost" onclick="removeItem('matches','${m.id}')">Delete</button></div></div>).join(''):<div class="small muted">No matches yet</div>}</div>)
+  $('#newTeamBtn')?.addEventListener('click', ()=> showTeam(true))
+}
+
+function showTeam(focusAdd=false){
+  const teams=DB.all('teams')
+  openPage(${topbar('Team')}<div style="padding:12px"><div style="display:flex;gap:8px;margin-bottom:8px"><input id="teamName" placeholder="Team name"><button class="btn" id="addTeam">Add</button></div>${teams.length?teams.map(t=><div class="row"><div><div style="font-weight:700">${t.name}</div><div class="small muted">${t.info||''}</div></div><div><button class="btn ghost" onclick="removeItem('teams','${t.id}')">Delete</button></div></div>).join(''):'<div class="small muted">No teams yet</div>'}</div>)
+  $('#addTeam').addEventListener('click',()=>{const n=$('#teamName').value.trim(); if(!n){alert('Enter a name');return;} DB.insert('teams',{name:n,info:''}); alert('Team added'); showTeam();})
+  if(focusAdd) $('#teamName').focus()
+}
+function showCustomer(){
+  const customers=DB.all('customers')
+  openPage(${topbar('Customer')}<div style="padding:12px"><div class="form-group"><input id="custName" placeholder="Customer name"></div><div style="display:flex;gap:8px"><button class="btn" id="addCust">Add</button><button class="btn ghost" onclick="goHome()">Cancel</button></div><div style="height:12px"></div>${customers.length?customers.map(c=><div class="row"><div><div style="font-weight:700">${c.name}</div><div class="small muted">${c.note||''}</div></div><div><button class="btn ghost" onclick="removeItem('customers','${c.id}')">Delete</button></div></div>).join(''):'<div class="small muted">No customers</div>'}</div>)
+  $('#addCust').addEventListener('click',()=>{const n=$('#custName').value.trim(); if(!n){alert('name required');return;} DB.insert('customers',{name:n,note:''}); alert('Customer added'); showCustomer();})
+}
+
+function showDailyReport(){
+  const today = localStorage.getItem('pos_selected_date') || new Date().toISOString().slice(0,10);
+  const bets = DB.all('bets').filter(b=>b.createdAt.slice(0,10)===today)
+  const reports = DB.all('reports').filter(r=>r.at ? r.at.slice(0,10)===today : (r.createdAt? r.createdAt.slice(0,10)===today:false))
+  openPage(${topbar('Daily Report')}<div style="padding:12px"><div class="small muted">Date: ${today}</div><div style="height:8px"></div>
+    <div style="font-weight:700">Bets</div>${bets.length?bets.map(b=><div class="row"><div>${(DB.all('matches').find(m=>m.id===b.matchId){homeName:'',awayName:''}).homeName} vs ${(DB.all('matches').find(m=>m.id===b.matchId){awayName:''}).awayName}<div class="small muted">${b.amount}</div></div><div><button class="btn ghost" onclick="removeItem('bets','${b.id}')">Del</button></div></div>).join(''):'<div class="small muted">No bets</div>'}
+    <div style="height:10px"></div><div style="font-weight:700">Reports</div>${reports.length?reports.map(r=><div class="row"><div>${r.type} <div class="small muted">${JSON.stringify(r)}</div></div></div>).join(''):'<div class="small muted">No reports</div>'}
+    <div style="height:12px"></div><div style="display:flex;gap:8px"><button class="btn" onclick="exportData()">Export JSON</button><button class="btn ghost" onclick="goHome()">Close</button></div></div>)
+}
+
+function showAllReport(){
+  const matches=DB.all('matches'), bets=DB.all('bets'), reports=DB.all('reports')
+  openPage(${topbar('All Report')}<div style="padding:12px"><div style="font-weight:700">Matches</div>${matches.length?matches.map(m=><div class="row"><div>${m.homeName} vs ${m.awayName}<div class="small muted">${m.notes||''}</div></div></div>).join(''):'<div class="small muted">No matches</div>'}
+    <div style="height:8px"></div><div style="font-weight:700">Bets</div>${bets.length?bets.map(b=><div class="row"><div>${(DB.all('matches').find(m=>m.id===b.matchId){homeName:'',awayName:''}).homeName} vs ${(DB.all('matches').find(m=>m.id===b.matchId){awayName:''}).awayName}<div class="small muted">${b.amount}</div></div></div>).join(''):'<div class="small muted">No bets</div>'}
+    <div style="height:8px"></div><div style="font-weight:700">Reports</div>${reports.length?reports.map(r=><div class="row"><div>${r.type} <div class="small muted">${JSON.stringify(r)}</div></div></div>).join(''):'<div class="small muted">No reports</div>'}
+    <div style="height:10px"></div><div style="display:flex;gap:8px"><button class="btn" onclick="exportData()">Export JSON</button><button class="btn ghost" onclick="goHome()">Close</button></div></div>)
+}
+
+// actions
+function removeItem(table,id){if(!confirm('Delete item?'))return;DB.remove(table,id); alert('Deleted'); location.reload();}
+
+function exportData(){const dump = {matches:DB.all('matches'),teams:DB.all('teams'),customers:DB.all('customers'),bets:DB.all('bets'),reports:DB.all('reports')}; const blob=new Blob([JSON.stringify(dump,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='pos_app_export.json'; a.click();
+URL.revokeObjectURL(url);}
+
+// Provide some demo seed data if nothing exists
+(function seed(){ if(DB.all('teams').length) return; DB.insert('teams',{name:'Team A'});DB.insert('teams',{name:'Team B'});DB.insert('teams',{name:'Team C'}); DB.insert('customers',{name:'Guest'}); })()
+
+</script></body>
+</html>
